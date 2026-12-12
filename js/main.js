@@ -11,7 +11,7 @@ import * as D from './draw.js';
 
 const $ = id => document.getElementById(id);
 // elements that move into the Float window: getElementById no longer finds them there, so keep the references
-const RIDE = $('ride'), CPROG = $('cProgram'), CSCAT = $('cScatter'), BARTXT = $('barText'), BTNFLOAT = $('btnFloat'), BTNFINISH = $('btnFinish');
+const RIDE = $('ride'), CPROG = $('cProgram'), CSCAT = $('cScatter'), BARTXT = $('barText'), BTNFLOAT = $('btnFloat'), BTNFINISH = $('btnFinish'), SKIP = $('skip'), SKIPT = $('skipT');
 const store = {
   get(k, d = null) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* */ } },
@@ -34,9 +34,10 @@ let courseData = null;                              // { power[], hr[], duration
 let rideEntry = store.get('ride', null);            // a past ride to compare with, or null
 let refData = null;                                 // { power[], hr[], duration } of that ride
 let S = null, running = false, startAt = 0, ergSent = { v: null, at: 0 }, thr = { aet: null, ant: null }, thrFor = -1;
+let skip = 0, scrubbing = false;                    // seconds the program is ahead of the ride clock (the slider)
 let demo = null, pip = null, library = [], tests = [];
 
-const newSession = () => ({ power: [], hr: [], cad: [], speed: [], dist: [], ridden: [], wall: [], setW: [], refPower: [], refHr: [], work: [],
+const newSession = () => ({ prog: [], power: [], hr: [], cad: [], speed: [], dist: [], ridden: [], wall: [], setW: [], refPower: [], refHr: [], work: [],
   alpha1: [], alpha1Ok: [], rrArt: [], rr: [], lat: [], lon: [], alt: [], routeLat: [], routeLon: [], routeAlt: [] });
 
 // ------------------------------------------------------------------ course and past ride
@@ -61,6 +62,7 @@ async function applyChoice() {
     D.drawProgram(cv, { planned: pw, output: refData ? refData.power : [], now: 0, maxWatts: maxWatts() });
   }
   $('btnStart').disabled = !courseData;
+  $('startAt').max = courseData ? Math.floor(courseData.duration) : 0; $('startAt').value = 0; $('startAtT').textContent = '0:00';
 }
 const maxWatts = () => Math.max(160, Math.ceil(Math.max(...(courseData?.power || [0]).filter(Number.isFinite), ...(S?.power || [0]).filter(Number.isFinite)) * 1.05 / 40) * 40);
 
@@ -162,8 +164,8 @@ function csvText(S) {
   return rows.join('\n') + '\n';
 }
 const slug = s => String(s || 'ride').replace(/^Test\s+/, '').replace(/[^\w]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
-function saveRide() {
-  const names = [], base = `RideDisplay_${slug(course?.name)}_${stampOf(S.wall[0])}`;
+function saveRide(name = course?.name) {
+  const names = [], base = `RideDisplay_${slug(name)}_${stampOf(S.wall[0])}`;
   try { download(new Blob([buildFit(S, { indoor: true })], { type: 'application/vnd.ant.fit' }), base + '.fit'); names.push(base + '.fit'); }
   catch (e) { setMsg('FIT: ' + e.message); }
   setTimeout(() => download(new Blob([csvText(S)], { type: 'text/csv' }), base + '.csv'), 500);
@@ -188,7 +190,8 @@ for (const [key, label, cls] of TILES) {
 function tick() {
   const now = Date.now();
   const t = S ? S.wall.length : 0;                  // seconds ridden so far
-  const target = running && courseData ? Math.round((courseData.power[Math.min(t, courseData.power.length - 1)] ?? 0) / 5) * 5 : null;
+  const pt = t + skip;                              // where the program is
+  const target = running && courseData ? Math.round((courseData.power[Math.min(pt, courseData.power.length - 1)] ?? 0) / 5) * 5 : null;
   if (demo) {                                       // fake sensors: power follows the course, the heart rate follows the power
     demo.force = target ?? 90;
     const s = demo.next();
@@ -196,7 +199,7 @@ function tick() {
     onHrData({ hr: s.hr, rr: s.rr, contact: true });
   }
   if (!running) return;
-  if (courseData && t >= courseData.duration) { finish(); return; }
+  if (courseData && pt >= courseData.duration) { finish(); return; }
   erg(target, now);
   const power = now - live.tPower < 3000 ? live.power ?? 0 : 0;
   const hr = now - live.tHr < 5000 ? live.hr : null;
@@ -204,13 +207,14 @@ function tick() {
   const speed = now - live.tPower < 3000 && live.speed ? live.speed / 3.6 : 0;
   S.power.push(links.trainer || demo ? power : null); S.hr.push(hr); S.cad.push(now - live.tPower < 3000 ? live.cadence : null);
   S.speed.push(speed); S.dist.push((last(S.dist) ?? 0) + speed); S.ridden.push(last(S.dist)); S.wall.push(now);
-  S.setW.push(target); S.work.push((last(S.work) ?? 0) + power);
-  S.refPower.push(refData ? refData.power[Math.min(t, refData.power.length - 1)] ?? null : null);
-  S.refHr.push(refData ? refData.hr[Math.min(t, refData.hr.length - 1)] ?? null : null);
+  S.prog.push(pt); S.setW.push(target); S.work.push((last(S.work) ?? 0) + power);
+  S.refPower.push(refData ? refData.power[Math.min(pt, refData.power.length - 1)] ?? null : null);
+  S.refHr.push(refData ? refData.hr[Math.min(pt, refData.hr.length - 1)] ?? null : null);
   S.alpha1.push(aFresh ? Math.round(live.alpha1 * 1000) / 1000 : null); S.alpha1Ok.push(aFresh ? live.alpha1Ok : null);
   S.rrArt.push(aFresh ? Math.round(live.alpha1Art * 1000) / 1000 : null);
   S.rr.push(live.rrPending.length ? live.rrPending.splice(0).map(v => Math.round(v * 1000) / 1000) : null);
   S.lat.push(null); S.lon.push(null); S.alt.push(null);
+  if (S.wall.length % 15 === 0) keepRide();
   draw();
 }
 
@@ -229,26 +233,40 @@ function zones() {
 }
 function draw() {
   if (!S || RIDE.hidden) return;
-  const t = S.wall.length, now = Date.now(), live_ = live;
+  const t = S.wall.length, pt = t + skip, now = Date.now(), live_ = live;
   zones();
   const show = (k, v) => { tile[k].textContent = v == null || v === '' || Number.isNaN(v) ? '–' : v; };
   const p3 = avgLast(S.power, 3), fresh = now - live_.tPower < 3000;
   show('out', p3 != null ? Math.round(p3) : fresh ? Math.round(live_.power ?? 0) : null);
   show('set', last(S.setW)); show('cad', last(S.cad) != null ? Math.round(last(S.cad)) : null); show('hr', last(S.hr));
-  show('el', hms(t)); show('rem', courseData ? hms(courseData.duration - t) : null);
+  show('el', hms(t)); show('rem', courseData ? hms(courseData.duration - pt) : null);
   show('kj', Math.round((last(S.work) ?? 0) / 1000 * 10) / 10);
   show('hrRef', last(S.refHr) ? Math.round(last(S.refHr)) : null);
-  show('kjRef', refData ? Math.round(refData.power.slice(0, t).reduce((a, v) => a + (v || 0), 0) / 1000 * 10) / 10 : null);
+  show('kjRef', refData ? Math.round(refData.power.slice(0, pt).reduce((a, v) => a + (v || 0), 0) / 1000 * 10) / 10 : null);
   show('dfa', live_.alpha1 != null && now - live_.tAlpha < 8000 ? live_.alpha1.toFixed(2) : null);
   show('aet', thr.aet != null ? Math.round(thr.aet) : null); show('ant', thr.ant != null ? Math.round(thr.ant) : null);
   const W = maxWatts();
-  const out = S.power.map((_, i) => avgLast(S.power.slice(Math.max(0, i - 2), i + 1), 3));
-  D.drawProgram(CPROG, { planned: courseData.power.map(v => v ?? 0), output: out, now: t, maxWatts: W });
+  const out = []; S.prog.forEach((q, i) => { out[q] = avgLast(S.power.slice(Math.max(0, i - 2), i + 1), 3); });   // your output, placed at the program time it was ridden
+  D.drawProgram(CPROG, { planned: courseData.power.map(v => v ?? 0), output: out, now: pt, maxWatts: W });
   const avg10 = S.power.map((_, i) => { const w = S.power.slice(Math.max(0, i - 9), i + 1); return i >= 9 && w.every(v => v != null) ? w.reduce((a, b) => a + b, 0) / 10 : null; });
-  D.drawScatter(CSCAT, avg10, S.hr, t - 1, { avg: 10, zones: thr, comparison: { ghost: refData ? { power: refData.power, hr: refData.hr, now: t } : null, maxWatts: W } });
+  D.drawScatter(CSCAT, avg10, S.hr, t - 1, { avg: 10, zones: thr, comparison: { ghost: refData ? { power: refData.power, hr: refData.hr, now: pt } : null, maxWatts: W } });
+  if (!scrubbing) SKIP.value = pt;
+  SKIPT.textContent = `${hms(pt)} / ${hms(courseData.duration)}`;
   const trainer = links.trainer, c = trainer?.control;
   BARTXT.textContent = [demo ? 'demo sensors' : null, trainer ? `trainer ${c?.message || trainer.state || ''}` : demo ? null : 'no trainer: not holding the power',
     links.hr ? 'strap connected' : demo ? null : 'no strap', raw.on ? `raw ${raw.count}` : null].filter(Boolean).join(' · ');
+}
+
+// the ride is kept every 15 s, so a crash does not lose it: the next visit offers to save it
+function keepRide() { try { localStorage.setItem('simpleRide', JSON.stringify({ S, name: course?.name })); } catch (e) { /* too big: not kept */ } }
+{
+  let left = null; try { left = JSON.parse(localStorage.getItem('simpleRide')); } catch (e) { /* */ }
+  if (left?.S?.wall?.length >= 60) {
+    $('rideLeft').hidden = false;
+    $('btnRideLeft').textContent = `Save the unfinished ride (${hms(left.S.wall.length)}, ${new Date(left.S.wall[0]).toLocaleString()})`;
+    $('btnRideLeft').onclick = () => { S = left.S; const names = saveRide(left.name); localStorage.removeItem('simpleRide'); $('rideLeft').hidden = true; S = null;
+      $('savedList').innerHTML = names.map(n => `<li>${n}</li>`).join(''); $('saved').hidden = false; };
+  }
 }
 
 // ------------------------------------------------------------------ start, float, finish
@@ -256,7 +274,8 @@ async function start() {
   const canFloat = 'documentPictureInPicture' in window;
   // the Float window must open straight from the click
   if (canFloat) await openFloat(true);
-  S = newSession(); thrFor = -1; thr = { aet: null, ant: null };
+  S = newSession(); skip = Math.round(+$('startAt').value || 0); thrFor = -1;
+  SKIP.max = courseData.duration; thr = { aet: null, ant: null };
   dfa.reset(); dedupe.reset(); cover.reset(); tBeat = 0; live.alpha1 = null; live.rrPending = [];
   ergSent = { v: null, at: 0 };
   startAt = Date.now(); running = true;
@@ -297,12 +316,18 @@ function dock(closed) {
 }
 BTNFLOAT.onclick = () => (pip ? dock() : openFloat());
 $('btnStart').onclick = start;
+// the slider: move the program to where you want to be (start further in, or pick up after a break)
+SKIP.addEventListener('pointerdown', () => { scrubbing = true; });
+SKIP.addEventListener('pointerup', () => { scrubbing = false; });
+SKIP.addEventListener('input', () => { if (S) { skip = Math.round(+SKIP.value) - S.wall.length; draw(); } });
+$('startAt').oninput = () => { $('startAtT').textContent = hms(+$('startAt').value); };
 
 function finish() {
   if (!running) return;
   running = false;
   links.trainer?.control?.stop();
   const long = S.wall.length >= 60;
+  localStorage.removeItem('simpleRide');
   dock();
   RIDE.hidden = true; $('start').hidden = false;
   if (long) {

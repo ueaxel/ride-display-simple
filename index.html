@@ -62,7 +62,7 @@
 <body>
 
 <main id="start">
-  <h1>Ride Display <span class="muted" style="font-size:13px; font-weight:400">· simple · v2</span></h1>
+  <h1>Ride Display <span class="muted" style="font-size:13px; font-weight:400">· simple · v3</span></h1>
   <div class="muted">Course, sensors, Start. The ride is saved by itself when it ends.</div>
 
   <section class="step">
@@ -86,7 +86,9 @@
 
   <section class="step">
     <h2>3 · Ride</h2>
-    <div class="row"><button id="btnStart" class="primary" disabled>Start → Float</button></div>
+    <div class="row"><label class="muted">Start at <input type="range" id="startAt" min="0" max="0" step="5" value="0" style="vertical-align:middle"> <span id="startAtT">0:00</span></label></div>
+    <div class="row" style="margin-top:10px"><button id="btnStart" class="primary" disabled>Start → Float</button></div>
+    <div id="rideLeft" hidden style="margin-top:10px"><button id="btnRideLeft"></button></div>
     <div id="msg" class="muted"></div>
   </section>
 
@@ -99,7 +101,7 @@
 <div id="ride" hidden>
   <div id="tiles"></div>
   <div id="plots"><canvas id="cProgram"></canvas><canvas id="cScatter"></canvas></div>
-  <div id="bar"><span id="barText"></span><button id="btnFloat" hidden>⧉ Float</button><button id="btnFinish">Finish &amp; save</button></div>
+  <div id="bar"><input type="range" id="skip" min="0" max="0" step="5" value="0" title="Move the program: drag to where you want to be" style="flex:1.4; min-width:60px"><span id="skipT" style="flex:none"></span><span id="barText"></span><button id="btnFloat" hidden>⧉ Float</button><button id="btnFinish">Finish &amp; save</button></div>
 </div>
 
 <dialog id="dlgCourse">
@@ -110,6 +112,6 @@
   <div style="display:flex; justify-content:space-between; margin-top:12px"><button id="cCancel">Cancel</button><button id="cDone" class="primary" disabled>Done</button></div>
 </dialog>
 
-<script type="module" src="js/main.js?v=2"></script>
+<script type="module" src="js/main.js?v=3"></script>
 </body>
 </html>
