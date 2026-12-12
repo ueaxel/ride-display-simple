@@ -34,6 +34,7 @@ let courseData = null;                              // { power[], hr[], duration
 let rideEntry = store.get('ride', null);            // a past ride to compare with, or null
 let refData = null;                                 // { power[], hr[], duration } of that ride
 let S = null, running = false, startAt = 0, ergSent = { v: null, at: 0 }, thr = { aet: null, ant: null }, thrFor = -1;
+let outProg = [], avg10 = [], peak = 0, planned = [], refCum = [], courseMax = 0, zeroRun = 0, paused = false, scrubTimer = null;   // caches, so each second costs the same however long the ride
 let skip = 0, scrubbing = false;                    // seconds the program is ahead of the ride clock (the slider)
 let demo = null, pip = null, library = [], tests = [];
 
@@ -53,6 +54,9 @@ async function applyChoice() {
   if (course && rideEntry) {
     try { refData = await loadSeries(rideEntry.url); } catch (e) { rideEntry = null; }
   }
+  planned = courseData ? courseData.power.map(v => v ?? 0) : [];
+  courseMax = planned.reduce((a, v) => Math.max(a, v), 0);
+  refCum = []; if (refData) { let c = 0; refCum = refData.power.map(v => (c += v || 0)); }
   $('courseName').textContent = course ? `${shortName(course.name)} · ${hms(courseData?.duration || 0)}` : 'no course selected';
   $('refName').textContent = course ? (rideEntry ? `Compared with your ride of ${rideStamp(rideEntry.start)}` : 'No reference ride: the course is played on its own.') : '';
   const cv = $('courseCanvas');
@@ -64,7 +68,7 @@ async function applyChoice() {
   $('btnStart').disabled = !courseData;
   $('startAt').max = courseData ? Math.floor(courseData.duration) : 0; $('startAt').value = 0; $('startAtT').textContent = '0:00';
 }
-const maxWatts = () => Math.max(160, Math.ceil(Math.max(...(courseData?.power || [0]).filter(Number.isFinite), ...(S?.power || [0]).filter(Number.isFinite)) * 1.05 / 40) * 40);
+const maxWatts = () => Math.max(160, Math.ceil(Math.max(courseMax, peak) * 1.05 / 40) * 40);
 
 function pickCourse(c, ride) {
   course = { file: c.file, name: c.name, url: c.url };
@@ -199,6 +203,10 @@ function tick() {
     onHrData({ hr: s.hr, rr: s.rr, contact: true });
   }
   if (!running) return;
+  // the timer stops while you do not pedal (trainer connected: no power and no cadence for 3 s) and goes on when you do
+  const pedal = now - live.tPower < 3000 && ((live.power ?? 0) > 0 || (live.cadence ?? 0) > 0);
+  if (links.trainer || demo) { zeroRun = pedal ? 0 : zeroRun + 1; paused = zeroRun >= 3; } else paused = false;
+  if (paused) { draw(); return; }
   if (courseData && pt >= courseData.duration) { finish(); return; }
   erg(target, now);
   const power = now - live.tPower < 3000 ? live.power ?? 0 : 0;
@@ -207,6 +215,9 @@ function tick() {
   const speed = now - live.tPower < 3000 && live.speed ? live.speed / 3.6 : 0;
   S.power.push(links.trainer || demo ? power : null); S.hr.push(hr); S.cad.push(now - live.tPower < 3000 ? live.cadence : null);
   S.speed.push(speed); S.dist.push((last(S.dist) ?? 0) + speed); S.ridden.push(last(S.dist)); S.wall.push(now);
+  peak = Math.max(peak, power);
+  outProg[pt] = avgLast(S.power, 3);
+  { const w = S.power.slice(-10); avg10.push(w.length === 10 && w.every(v => v != null) ? w.reduce((x, y) => x + y, 0) / 10 : null); }
   S.prog.push(pt); S.setW.push(target); S.work.push((last(S.work) ?? 0) + power);
   S.refPower.push(refData ? refData.power[Math.min(pt, refData.power.length - 1)] ?? null : null);
   S.refHr.push(refData ? refData.hr[Math.min(pt, refData.hr.length - 1)] ?? null : null);
@@ -242,18 +253,16 @@ function draw() {
   show('el', hms(t)); show('rem', courseData ? hms(courseData.duration - pt) : null);
   show('kj', Math.round((last(S.work) ?? 0) / 1000 * 10) / 10);
   show('hrRef', last(S.refHr) ? Math.round(last(S.refHr)) : null);
-  show('kjRef', refData ? Math.round(refData.power.slice(0, pt).reduce((a, v) => a + (v || 0), 0) / 1000 * 10) / 10 : null);
+  show('kjRef', refData ? Math.round((refCum[Math.min(pt, refCum.length - 1)] ?? 0) / 1000 * 10) / 10 : null);
   show('dfa', live_.alpha1 != null && now - live_.tAlpha < 8000 ? live_.alpha1.toFixed(2) : null);
   show('aet', thr.aet != null ? Math.round(thr.aet) : null); show('ant', thr.ant != null ? Math.round(thr.ant) : null);
   const W = maxWatts();
-  const out = []; S.prog.forEach((q, i) => { out[q] = avgLast(S.power.slice(Math.max(0, i - 2), i + 1), 3); });   // your output, placed at the program time it was ridden
-  D.drawProgram(CPROG, { planned: courseData.power.map(v => v ?? 0), output: out, now: pt, maxWatts: W });
-  const avg10 = S.power.map((_, i) => { const w = S.power.slice(Math.max(0, i - 9), i + 1); return i >= 9 && w.every(v => v != null) ? w.reduce((a, b) => a + b, 0) / 10 : null; });
+  D.drawProgram(CPROG, { planned, output: outProg, now: pt, maxWatts: W });
   D.drawScatter(CSCAT, avg10, S.hr, t - 1, { avg: 10, zones: thr, comparison: { ghost: refData ? { power: refData.power, hr: refData.hr, now: pt } : null, maxWatts: W } });
   if (!scrubbing) SKIP.value = pt;
   SKIPT.textContent = `${hms(pt)} / ${hms(courseData.duration)}`;
   const trainer = links.trainer, c = trainer?.control;
-  BARTXT.textContent = [demo ? 'demo sensors' : null, trainer ? `trainer ${c?.message || trainer.state || ''}` : demo ? null : 'no trainer: not holding the power',
+  BARTXT.textContent = [paused ? '⏸ PAUSED – pedal to go on' : null, demo ? 'demo sensors' : null, trainer ? `trainer ${c?.message || trainer.state || ''}` : demo ? null : 'no trainer: not holding the power',
     links.hr ? 'strap connected' : demo ? null : 'no strap', raw.on ? `raw ${raw.count}` : null].filter(Boolean).join(' · ');
 }
 
@@ -274,7 +283,7 @@ async function start() {
   const canFloat = 'documentPictureInPicture' in window;
   // the Float window must open straight from the click
   if (canFloat) await openFloat(true);
-  S = newSession(); skip = Math.round(+$('startAt').value || 0); thrFor = -1;
+  S = newSession(); outProg = []; avg10 = []; peak = 0; zeroRun = 0; paused = false; skip = Math.round(+$('startAt').value || 0); thrFor = -1;
   SKIP.max = courseData.duration; thr = { aet: null, ant: null };
   dfa.reset(); dedupe.reset(); cover.reset(); tBeat = 0; live.alpha1 = null; live.rrPending = [];
   ergSent = { v: null, at: 0 };
@@ -317,9 +326,12 @@ function dock(closed) {
 BTNFLOAT.onclick = () => (pip ? dock() : openFloat());
 $('btnStart').onclick = start;
 // the slider: move the program to where you want to be (start further in, or pick up after a break)
-SKIP.addEventListener('pointerdown', () => { scrubbing = true; });
-SKIP.addEventListener('pointerup', () => { scrubbing = false; });
-SKIP.addEventListener('input', () => { if (S) { skip = Math.round(+SKIP.value) - S.wall.length; draw(); } });
+// while you drag (or for 2 s after the last move) the slider is yours: the ride does not move it back
+SKIP.addEventListener('input', () => {
+  if (!S) return;
+  scrubbing = true; clearTimeout(scrubTimer); scrubTimer = setTimeout(() => { scrubbing = false; }, 2000);
+  skip = Math.round(+SKIP.value) - S.wall.length; draw();
+});
 $('startAt').oninput = () => { $('startAtT').textContent = hms(+$('startAt').value); };
 
 function finish() {
