@@ -1,0 +1,30 @@
+[
+  {
+    "file": "lag_day1.fit",
+    "name": "Lag test 120-200 W 5x3 min · 2 Mar 2025 (synthetic)",
+    "program": "HR_lag_120-200W_5x3min",
+    "start": "2025-03-02T08:00",
+    "note": "Synthetic ride, tired day: higher heart rate at the same power."
+  },
+  {
+    "file": "fast_day1.fit",
+    "name": "Fast steps 100-280 W 16 min · 2 Mar 2025 (synthetic)",
+    "program": "HR_fast_steps_100-280W_16min",
+    "start": "2025-03-02T08:01",
+    "note": "Synthetic ride, tired day: higher heart rate at the same power."
+  },
+  {
+    "file": "lag_day2.fit",
+    "name": "Lag test 120-200 W 5x3 min · 16 Mar 2025 (synthetic)",
+    "program": "HR_lag_120-200W_5x3min",
+    "start": "2025-03-16T08:00",
+    "note": "Synthetic ride, fresh day: heart rate about 12 bpm lower at the same power."
+  },
+  {
+    "file": "fast_day2.fit",
+    "name": "Fast steps 100-280 W 16 min · 16 Mar 2025 (synthetic)",
+    "program": "HR_fast_steps_100-280W_16min",
+    "start": "2025-03-16T08:01",
+    "note": "Synthetic ride, fresh day: heart rate about 12 bpm lower at the same power."
+  }
+]

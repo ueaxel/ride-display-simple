@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ride Display – simple</title>
+<style>
+  :root { --bg:#0b0f14; --panel:#121821; --line:#26313d; --text:#f2f5f8; --muted:#9ba5b4; --green:#00ff00; --yellow:#ffd866; --teal:#55d6c2; --red:#ff6b6b; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:15px/1.4 system-ui, sans-serif; }
+  button { font:inherit; color:var(--text); background:#1b2430; border:1px solid var(--line); border-radius:9px; padding:8px 14px; cursor:pointer; }
+  button:hover { background:#232f3d; }
+  button:disabled { opacity:.4; cursor:default; }
+  button.primary { background:#1d6b45; border-color:#2a9a63; font-weight:600; }
+  button.primary:hover:not(:disabled) { background:#238355; }
+  .muted { color:var(--muted); }
+  /* ---------------------------------------------------------- start screen */
+  #start { max-width:760px; margin:0 auto; padding:22px 16px 60px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .step { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin-top:14px; }
+  .step h2 { font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:0 0 10px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  #courseCanvas { width:100%; height:110px; margin-top:10px; background:#0b0f14; border-radius:8px; display:none; }
+  [data-state=connected] { border-color:#2a9a63; background:#15301f; }
+  [data-state=connecting], [data-state=reconnecting] { border-color:#c9a227; }
+  [data-state=lost] { border-color:#b8433d; }
+  #saved { border-color:#2a9a63; }
+  #saved ul { margin:6px 0 0; padding-left:20px; }
+  #msg { margin-top:10px; min-height:1.4em; }
+  /* ---------------------------------------------------------- the ride (Float) */
+  #ride { position:absolute; inset:0; display:grid; grid-template-rows:34% 1fr auto; gap:6px; padding:6px; background:var(--bg); container-type:size; overflow:hidden; }
+  #ride[hidden] { display:none; }
+  #tiles { display:grid; grid-template-columns:repeat(6, 1fr); grid-template-rows:repeat(2, 1fr); gap:4px; min-height:0; }
+  .tile { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:3px 6px; display:flex; flex-direction:column; justify-content:space-between; min-width:0; overflow:hidden; }
+  .tile.ref { border-color:#1d4a2a; }
+  .tile .label { font-size:clamp(7px, 1.55cqw, 12px); color:var(--muted); line-height:1.1; }
+  .tile .v { font-size:clamp(14px, 5.6cqw, 52px); font-weight:700; line-height:1; font-variant-numeric:tabular-nums; }
+  .tile.ref .v { color:var(--green); }
+  .tile.set .v { color:var(--green); }
+  #plots { display:grid; grid-template-columns:1fr 1fr; gap:6px; min-height:0; }
+  #plots canvas { width:100%; height:100%; min-height:0; background:var(--panel); border:1px solid var(--line); border-radius:8px; display:block; }
+  #bar { display:flex; gap:6px; align-items:center; font-size:clamp(9px, 1.9cqw, 13px); color:var(--muted); }
+  #bar span { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #bar button { padding:3px 10px; font-size:inherit; }
+  /* ---------------------------------------------------------- course picker */
+  dialog { color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px; }
+  dialog::backdrop { background:rgba(0,0,0,.6); }
+  #dlgCourse { max-width:none; width:min(94vw, 860px); }
+  #dlgCourse h3 { margin:0 0 8px; }
+  .cwrap { display:flex; align-items:center; gap:6px; }
+  .cwrap > button { flex:none; padding:6px 10px; font-size:20px; }
+  .cstrip { display:flex; gap:10px; overflow-x:auto; scroll-snap-type:x proximity; padding:6px 2px 10px; flex:1; min-width:0; }
+  .ccourse { flex:none; width:176px; display:flex; flex-direction:column; align-items:flex-start; gap:3px; padding:8px; text-align:left; white-space:normal; scroll-snap-align:center; border-radius:12px; border:2px solid var(--line); }
+  .ccourse canvas { width:100%; height:56px; background:#0b0f14; border-radius:6px; }
+  .ccourse.on { border-color:#00ff00; background:#16301f; }
+  .crides { display:flex; flex-direction:column; gap:6px; max-height:38vh; overflow-y:auto; }
+  .cride { display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:6px 8px; white-space:normal; }
+  .cride canvas { flex:none; width:120px; height:40px; background:#0b0f14; border-radius:6px; }
+  .cride div { display:flex; flex-direction:column; gap:2px; }
+</style>
+</head>
+<body>
+
+<main id="start">
+  <h1>Ride Display <span class="muted" style="font-size:13px; font-weight:400">· simple</span></h1>
+  <div class="muted">Course, sensors, Start. The ride is saved by itself when it ends.</div>
+
+  <section class="step">
+    <h2>1 · Course</h2>
+    <div class="row"><button id="btnCourse">Select course…</button><span id="courseName" class="muted">no course selected</span></div>
+    <div id="refName" class="muted" style="margin-top:6px"></div>
+    <canvas id="courseCanvas"></canvas>
+  </section>
+
+  <section class="step">
+    <h2>2 · Sensors</h2>
+    <div class="row">
+      <button id="btnTrainer" data-label="Trainer">Trainer</button>
+      <button id="btnHr" data-label="Heart rate strap">Heart rate strap</button>
+      <label class="muted"><input type="checkbox" id="showAll"> list all Bluetooth devices</label>
+      <label class="muted"><input type="checkbox" id="demo"> demo sensors (no Bluetooth)</label>
+    </div>
+    <div id="rawInfo" class="muted" style="margin-top:8px">Raw heart-rate recording starts by itself when a sensor connects.</div>
+    <div id="rawLeft" hidden style="margin-top:8px"><button id="btnRawLeft">Save the unsaved raw recording</button></div>
+  </section>
+
+  <section class="step">
+    <h2>3 · Ride</h2>
+    <div class="row"><button id="btnStart" class="primary" disabled>Start → Float</button></div>
+    <div id="msg" class="muted"></div>
+  </section>
+
+  <section id="saved" class="step" hidden>
+    <h2>Last ride saved to Downloads</h2>
+    <ul id="savedList"></ul>
+  </section>
+</main>
+
+<div id="ride" hidden>
+  <div id="tiles"></div>
+  <div id="plots"><canvas id="cProgram"></canvas><canvas id="cScatter"></canvas></div>
+  <div id="bar"><span id="barText"></span><button id="btnFloat" hidden>⧉ Float</button><button id="btnFinish">Finish &amp; save</button></div>
+</div>
+
+<dialog id="dlgCourse">
+  <h3>Select course</h3>
+  <div class="cwrap"><button id="cPrev" aria-label="Scroll left">‹</button><div id="cStrip" class="cstrip"></div><button id="cNext" aria-label="Scroll right">›</button></div>
+  <h3 id="cRidesTitle" style="margin:14px 0 6px">Past rides</h3>
+  <div id="cRides" class="crides"></div>
+  <div style="display:flex; justify-content:space-between; margin-top:12px"><button id="cCancel">Cancel</button><button id="cDone" class="primary" disabled>Done</button></div>
+</dialog>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+[
+  {
+    "file": "HR_steady_110-190W_up_down.fit",
+    "name": "Test HR steady 110-190 W (65 min)",
+    "note": "H10 first, record raw data, Resistance: ghost power (ERG). Pedal without stopping; keep α1 above 0.5. Save the CSV afterwards."
+  },
+  {
+    "file": "HR_lag_120-200W_5x3min.fit",
+    "name": "Test HR lag 120-200 W (45 min)",
+    "note": "H10 first, record raw data, Resistance: ghost power (ERG). Pedal without stopping; keep α1 above 0.5. Save the CSV afterwards. Not on the same day as the steady test."
+  },
+  {
+    "file": "HR_fast_steps_100-280W_16min.fit",
+    "name": "Test HR fast steps 100-280 W (16 min)",
+    "note": "H10 first, record raw data, Resistance: ghost power (ERG). Hard at the top: stop if it is too much. Save the CSV afterwards."
+  },
+  {
+    "file": "Ramp_test_100-320W_20W_per_3min.fit",
+    "name": "Test Ramp 100-320 W (20 W per 3 min)",
+    "note": "H10 first, Resistance: ghost power (ERG). Ride until you cannot hold the power; α1 should pass 0.75 and 0.5 on the way."
+  }
+]
