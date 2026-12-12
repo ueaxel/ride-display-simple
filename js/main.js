@@ -10,6 +10,8 @@ import { alphaCrossings } from './thresholds.js';
 import * as D from './draw.js';
 
 const $ = id => document.getElementById(id);
+// elements that move into the Float window: getElementById no longer finds them there, so keep the references
+const RIDE = $('ride'), CPROG = $('cProgram'), CSCAT = $('cScatter'), BARTXT = $('barText'), BTNFLOAT = $('btnFloat'), BTNFINISH = $('btnFinish');
 const store = {
   get(k, d = null) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* */ } },
@@ -226,7 +228,7 @@ function zones() {
   return thr;
 }
 function draw() {
-  if (!S || $('ride').hidden) return;
+  if (!S || RIDE.hidden) return;
   const t = S.wall.length, now = Date.now(), live_ = live;
   zones();
   const show = (k, v) => { tile[k].textContent = v == null || v === '' || Number.isNaN(v) ? '–' : v; };
@@ -241,11 +243,11 @@ function draw() {
   show('aet', thr.aet != null ? Math.round(thr.aet) : null); show('ant', thr.ant != null ? Math.round(thr.ant) : null);
   const W = maxWatts();
   const out = S.power.map((_, i) => avgLast(S.power.slice(Math.max(0, i - 2), i + 1), 3));
-  D.drawProgram($('cProgram'), { planned: courseData.power.map(v => v ?? 0), output: out, now: t, maxWatts: W });
+  D.drawProgram(CPROG, { planned: courseData.power.map(v => v ?? 0), output: out, now: t, maxWatts: W });
   const avg10 = S.power.map((_, i) => { const w = S.power.slice(Math.max(0, i - 9), i + 1); return i >= 9 && w.every(v => v != null) ? w.reduce((a, b) => a + b, 0) / 10 : null; });
-  D.drawScatter($('cScatter'), avg10, S.hr, t - 1, { avg: 10, zones: thr, comparison: { ghost: refData ? { power: refData.power, hr: refData.hr, now: t } : null, maxWatts: W } });
+  D.drawScatter(CSCAT, avg10, S.hr, t - 1, { avg: 10, zones: thr, comparison: { ghost: refData ? { power: refData.power, hr: refData.hr, now: t } : null, maxWatts: W } });
   const trainer = links.trainer, c = trainer?.control;
-  $('barText').textContent = [demo ? 'demo sensors' : null, trainer ? `trainer ${c?.message || trainer.state || ''}` : demo ? null : 'no trainer: not holding the power',
+  BARTXT.textContent = [demo ? 'demo sensors' : null, trainer ? `trainer ${c?.message || trainer.state || ''}` : demo ? null : 'no trainer: not holding the power',
     links.hr ? 'strap connected' : demo ? null : 'no strap', raw.on ? `raw ${raw.count}` : null].filter(Boolean).join(' · ');
 }
 
@@ -259,9 +261,9 @@ async function start() {
   ergSent = { v: null, at: 0 };
   startAt = Date.now(); running = true;
   if (!demo) autoRaw();
-  $('start').hidden = true; $('ride').hidden = false; $('saved').hidden = true;
-  $('btnFloat').hidden = !canFloat;
-  if (!pip) { document.body.append($('ride')); }
+  $('start').hidden = true; RIDE.hidden = false; $('saved').hidden = true;
+  BTNFLOAT.hidden = !canFloat;
+  if (!pip) { document.body.append(RIDE); }
   draw();
 }
 async function openFloat(quiet) {
@@ -277,23 +279,23 @@ async function openFloat(quiet) {
   }
   w.document.title = 'Ride Display';
   w.document.body.style.cssText = 'margin:0;background:#0b0f14;position:relative;height:100vh;overflow:hidden';
-  $('ride').hidden = false;
-  w.document.body.append($('ride'));
+  RIDE.hidden = false;
+  w.document.body.append(RIDE);
   pip = w;
-  $('btnFloat').textContent = '⧉ Dock';
+  BTNFLOAT.textContent = '⧉ Dock';
   new w.ResizeObserver(() => { store.set('pipSize', { width: w.innerWidth, height: w.innerHeight }); draw(); }).observe(w.document.body);
   w.addEventListener('pagehide', () => { if (pip === w) dock(true); });
 }
 function dock(closed) {
   if (!pip) return;
   const w = pip; pip = null;
-  document.body.append($('ride'));
-  $('ride').hidden = !running;
-  $('btnFloat').textContent = '⧉ Float';
+  document.body.append(RIDE);
+  RIDE.hidden = !running;
+  BTNFLOAT.textContent = '⧉ Float';
   if (!closed) { try { w.close(); } catch (e) { /* */ } }
   draw();
 }
-$('btnFloat').onclick = () => (pip ? dock() : openFloat());
+BTNFLOAT.onclick = () => (pip ? dock() : openFloat());
 $('btnStart').onclick = start;
 
 function finish() {
@@ -302,7 +304,7 @@ function finish() {
   links.trainer?.control?.stop();
   const long = S.wall.length >= 60;
   dock();
-  $('ride').hidden = true; $('start').hidden = false;
+  RIDE.hidden = true; $('start').hidden = false;
   if (long) {
     const names = saveRide();
     $('savedList').innerHTML = names.map(n => `<li>${n}</li>`).join('');
@@ -310,7 +312,7 @@ function finish() {
     setMsg('');
   } else setMsg('That ride was under a minute: not saved.');
 }
-$('btnFinish').onclick = finish;
+BTNFINISH.onclick = finish;
 
 // the raw recording of a page that was closed before it was saved
 raw.restore().then(r => { if (r && r.t.length && !raw.on) { rawSaved = false; $('rawLeft').hidden = false; } });
